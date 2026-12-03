@@ -50,23 +50,25 @@ import {
   ScheduledMCPBearerError,
 } from '~/schedules/bearer';
 import {
+  projectMCPAppRuntimeTarget,
+  readMCPAppBindingContext,
+  type MCPAppBindingCodec,
+  type MCPAppBindingSubject,
+  type MCPAppRuntimeTarget,
+} from './apps/binding';
+import {
   MCPAuthenticationRejectedError,
   isMCPTransportAuthenticationError,
   isMCPInitializationError,
   createScheduledMCPTransportError,
 } from './errors';
-import {
-  projectMCPAppRuntimeTarget,
-  type MCPAppBindingCodec,
-  type MCPAppBindingSubject,
-  type MCPAppRuntimeTarget,
-} from './apps/binding';
 import { assertToolApprovalTransportEpoch, getToolApprovalTransportCallId } from '~/tools/approval';
 import { getMCPAppToolsPublicationGeneration, getMCPToolsChangedGeneration } from './toolsChanged';
 import { mcpOptionsContainGraphTokenPlaceholder, preProcessGraphTokens } from '~/utils/graph';
 import { resolveDirectOpenIDBearerConfig, usesDirectOpenIDBearerRecovery } from './openid';
 import { createLazyOboUpstreamTokenProvider, awaitOboOperation } from '~/mcp/oauth/obo';
 import { MCPAppOperationBudget, getMCPAppOperationLimits } from './apps/budget';
+import { cleanupMCPRequestContext, createMCPRequestContext } from './request';
 import { ScheduledMCPPolicyError } from '~/schedules/authorization/policy';
 import { formatToolContent, selectResolvedAppResource } from './parsers';
 import { MCPServersInitializer } from './registry/MCPServersInitializer';
@@ -2279,6 +2281,7 @@ Please follow these instructions when using tools from the respective MCP server
                   checkedOutTarget,
                   connection,
                 ),
+                requestBody,
               )
             : undefined;
         if (resourceMeta && !serverBinding) {
@@ -2359,19 +2362,35 @@ Please follow these instructions when using tools from the respective MCP server
         `${logPrefix} Server "${serverName}" requires Graph API token resolution which is not supported for app requests.`,
       );
     }
-    const missingBodyFields = getMissingRuntimeBodyPlaceholderFields(config);
-    if (missingBodyFields.length > 0) {
-      throw new McpError(
-        ErrorCode.InvalidRequest,
-        `${logPrefix} Server "${serverName}" requires request body field(s) (${missingBodyFields.join(', ')}) that are not available for app requests.`,
-      );
-    }
     return config;
   }
 
   /** Runs every View callback through the existing connection lease and direct-bearer recovery owner. */
   private async runAppOperation<TResult>(
     context: MCPAppOperationContext,
+    operation: (connection: MCPConnection, options: RequestOptions) => Promise<TResult>,
+  ): Promise<TResult> {
+    const config = this.getAppServerConfig(context);
+    const requestBody = this.openAppBinding(context, config);
+    const requestScopedConnections = requestBody ? createMCPRequestContext() : undefined;
+    try {
+      return await this.runBoundAppOperation(
+        context,
+        config,
+        requestBody,
+        requestScopedConnections,
+        operation,
+      );
+    } finally {
+      await cleanupMCPRequestContext(requestScopedConnections);
+    }
+  }
+
+  private async runBoundAppOperation<TResult>(
+    context: MCPAppOperationContext,
+    config: t.ParsedServerConfig,
+    requestBody: RequestBody | undefined,
+    requestScopedConnections: t.RequestScopedMCPConnectionStore | undefined,
     operation: (connection: MCPConnection, options: RequestOptions) => Promise<TResult>,
   ): Promise<TResult> {
     const {
@@ -2387,7 +2406,6 @@ Please follow these instructions when using tools from the respective MCP server
     } = context;
     const { signal } = context;
     const logPrefix = `[MCP][User: ${user.id}][${serverName}]`;
-    const config = this.getAppServerConfig(context);
     const directBearerRecovery = usesDirectOpenIDBearerRecovery(config);
     const directBearerRecoveryState: t.DirectBearerRecoveryState = { attempted: false };
     let oauthRecoveryAttempted = false;
@@ -2442,6 +2460,8 @@ Please follow these instructions when using tools from the respective MCP server
           onOAuthCredentialsChanging,
           directBearerRecoveryState,
           signal,
+          requestBody,
+          requestScopedConnections,
           capabilityProfile: MCP_APPS_CAPABILITY_PROFILE,
         }));
         retain();
@@ -2470,6 +2490,7 @@ Please follow these instructions when using tools from the respective MCP server
           dbSourced: isUserSourced(config),
           options: bearerConfig,
           customUserVars,
+          body: requestBody,
         });
         const headers: Record<string, string> =
           'headers' in currentOptions ? { ...(currentOptions.headers || {}) } : {};
@@ -2656,28 +2677,49 @@ Please follow these instructions when using tools from the respective MCP server
 
   async validateAppBinding(context: MCPAppValidationContext): Promise<{ valid: true }> {
     context.signal?.throwIfAborted();
-    const config = this.getAppServerConfig(context);
+    this.openAppBinding(context, this.getAppServerConfig(context));
+    context.signal?.throwIfAborted();
+    return { valid: true };
+  }
+
+  /**
+   * Verifies an App binding against the current server config and returns the request context
+   * signed into it, so App calls resolve the same body placeholders as the model call that
+   * rendered the App. Undefined for bindings without context.
+   */
+  private openAppBinding(
+    context: MCPAppValidationContext,
+    config: t.ParsedServerConfig,
+  ): RequestBody | undefined {
     const currentOptions = processMCPEnv({
       user: context.user,
       dbSourced: isUserSourced(config),
       options: config,
       customUserVars: context.customUserVars,
+      body: readMCPAppBindingContext(context.serverBinding),
     });
-    const valid = this.appBindingCodec?.verify(context.serverBinding, {
+    const opened = this.appBindingCodec?.open(context.serverBinding, {
       serverName: context.serverName,
       userId: context.user.id,
       tenantId: typeof context.user.tenantId === 'string' ? context.user.tenantId : null,
       connectionTarget: context.connectionTarget,
       runtimeTarget: projectMCPAppRuntimeTarget(currentOptions),
     });
-    if (!valid) {
+    if (!opened) {
       throw new McpError(
         ErrorCode.InvalidRequest,
         `MCP App binding for server "${context.serverName}" is no longer valid.`,
       );
     }
-    context.signal?.throwIfAborted();
-    return { valid: true };
+
+    const missingBodyFields = getMissingRuntimeBodyPlaceholderFields(config, opened);
+    if (missingBodyFields.length > 0) {
+      throw new McpError(
+        ErrorCode.InvalidRequest,
+        `[MCP][User: ${context.user.id}][${context.serverName}] Server "${context.serverName}" requires request body field(s) (${missingBodyFields.join(', ')}) that are not available for app requests.`,
+      );
+    }
+    return Object.keys(opened).length > 0 ? opened : undefined;
   }
 
   async readResource({

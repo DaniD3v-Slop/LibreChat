@@ -63,6 +63,33 @@ describe('MCP App server bindings', () => {
       }),
     ).toBe(false);
   });
+
+  it('signs the rendering call context and returns it only for the same subject', () => {
+    const codec = createMCPAppBindingCodec('secret');
+    const context = { conversationId: 'convo-1', messageId: 'msg-1', agentId: 'agent_a' };
+    const binding = codec.create(subject, { ...context, endpoint: 'ignored' } as typeof context);
+
+    expect(binding).toMatch(/^v2\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+    expect(codec.open(binding, subject)).toEqual(context);
+    expect(codec.verify(binding, subject)).toBe(true);
+    expect(codec.open(binding, { ...subject, userId: 'user-2' })).toBeNull();
+  });
+
+  it('rejects a v2 binding whose context was changed', () => {
+    const codec = createMCPAppBindingCodec('secret');
+    const [version, , signature] = codec.create(subject, { conversationId: 'convo-1' }).split('.');
+    const forged = Buffer.from(JSON.stringify({ conversationId: 'convo-2' })).toString('base64url');
+
+    expect(codec.open(`${version}.${forged}.${signature}`, subject)).toBeNull();
+    expect(codec.open(`${version}.not-json.${signature}`, subject)).toBeNull();
+  });
+
+  it('opens v1 bindings with an empty context', () => {
+    const codec = createMCPAppBindingCodec('secret');
+
+    expect(codec.open(codec.create(subject), subject)).toEqual({});
+    expect(codec.create(subject, {})).toMatch(/^v1\./);
+  });
 });
 
 describe('tool visibility', () => {

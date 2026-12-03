@@ -1241,6 +1241,7 @@ describe('MCPManager', () => {
       const manager = new MCPManager(undefined, undefined, {
         create: jest.fn(() => 'binding'),
         verify: jest.fn(() => true),
+        open: jest.fn(() => ({})),
       });
       jest.spyOn(manager, 'getConnection').mockResolvedValue(connection);
       return manager.callTool({
@@ -1323,6 +1324,7 @@ describe('MCPManager', () => {
       const manager = new MCPManager(undefined, undefined, {
         create: jest.fn(() => 'binding'),
         verify: jest.fn(() => true),
+        open: jest.fn(() => ({})),
       });
       const request = jest.fn(async ({ method }: { method: string }) => {
         if (method === 'tools/call') return toolResult;
@@ -1477,6 +1479,7 @@ describe('MCPManager', () => {
       const manager = new MCPManager(undefined, undefined, {
         create: jest.fn(() => 'binding'),
         verify: jest.fn(() => true),
+        open: jest.fn(() => ({})),
       });
       jest.spyOn(manager, 'getConnection').mockResolvedValue(connection);
 
@@ -5092,6 +5095,7 @@ describe('MCPManager', () => {
     const appBindingCodec = {
       create: jest.fn(() => 'binding'),
       verify: jest.fn(() => true),
+      open: jest.fn(() => ({})),
     };
     const createAppManager = (configs: t.MCPServers) =>
       MCPManager.createInstance(configs, { appBindingCodec });
@@ -5263,6 +5267,32 @@ describe('MCPManager', () => {
       );
     });
 
+    it('resolves body placeholders from the context signed into the binding', async () => {
+      const config = {
+        source: 'yaml',
+        type: 'streamable-http',
+        url: 'https://example.com/mcp',
+        headers: { 'X-Chat-Id': '{{LIBRECHAT_BODY_CONVERSATIONID}}' },
+      } as t.ParsedServerConfig;
+      const request = jest.fn().mockResolvedValue({ resources: [] });
+      const appConnection = connection(request);
+      const manager = await createAppManager(newMCPServersConfig());
+      const getConnection = jest.spyOn(manager, 'getConnection').mockResolvedValue(appConnection);
+      appBindingCodec.open.mockReturnValueOnce({ conversationId: 'convo-1' });
+
+      await manager.listResources(context('srv', config));
+
+      expect(getConnection).toHaveBeenCalledWith(
+        expect.objectContaining({
+          requestBody: { conversationId: 'convo-1' },
+          requestScopedConnections: expect.objectContaining({ connections: expect.any(Map) }),
+        }),
+      );
+      expect(mockProcessMCPEnv).toHaveBeenLastCalledWith(
+        expect.objectContaining({ body: { conversationId: 'convo-1' } }),
+      );
+    });
+
     it('validates a binding from the supplied target without checking out a connection', async () => {
       const config = {
         source: 'yaml',
@@ -5277,7 +5307,7 @@ describe('MCPManager', () => {
       });
 
       expect(getConnection).not.toHaveBeenCalled();
-      expect(appBindingCodec.verify).toHaveBeenCalledWith(
+      expect(appBindingCodec.open).toHaveBeenCalledWith(
         'binding',
         expect.objectContaining({
           serverName: 'srv',

@@ -3,6 +3,7 @@ import type { MCPConnectionTarget, MCPOptions } from '../types';
 import { getMCPAppToolsPublicationGeneration } from '../toolsChanged';
 
 const BINDING_VERSION = 'v1';
+const CONTEXT_BINDING_VERSION = 'v2';
 const BINDING_KEY_DOMAIN = 'librechat:mcp-app:server-binding:v1';
 
 export type MCPAppRuntimeTarget =
@@ -17,9 +18,52 @@ export interface MCPAppBindingSubject {
   runtimeTarget: MCPAppRuntimeTarget;
 }
 
+/** Request fields of the model call that rendered the App, replayed for the App's own calls. */
+export interface MCPAppBindingContext {
+  conversationId?: string;
+  parentMessageId?: string;
+  messageId?: string;
+  agentId?: string;
+}
+
+const CONTEXT_FIELDS = ['conversationId', 'parentMessageId', 'messageId', 'agentId'] as const;
+
 export interface MCPAppBindingCodec {
-  create(subject: MCPAppBindingSubject): string;
+  create(subject: MCPAppBindingSubject, context?: MCPAppBindingContext): string;
   verify(binding: string, subject: MCPAppBindingSubject): boolean;
+  /** The signed context if the binding matches the subject (empty for v1), else null. */
+  open(binding: string, subject: MCPAppBindingSubject): MCPAppBindingContext | null;
+}
+
+function pickContext(context?: MCPAppBindingContext): MCPAppBindingContext {
+  const picked: MCPAppBindingContext = {};
+  for (const field of CONTEXT_FIELDS) {
+    const value = context?.[field];
+    if (typeof value === 'string' && value.length > 0) {
+      picked[field] = value;
+    }
+  }
+  return picked;
+}
+
+/**
+ * Decodes the context of a v2 binding WITHOUT verifying it. Only for resolving the subject that
+ * `open` then verifies; never trust the result on its own.
+ */
+export function readMCPAppBindingContext(binding: string): MCPAppBindingContext {
+  const parts = binding.split('.');
+  if (parts.length !== 3 || parts[0] !== CONTEXT_BINDING_VERSION) {
+    return {};
+  }
+  try {
+    const decoded: unknown = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) {
+      return {};
+    }
+    return pickContext(decoded as MCPAppBindingContext);
+  } catch {
+    return {};
+  }
 }
 
 /** Keeps routing identity while excluding live request headers and refreshable credentials. */
@@ -41,7 +85,7 @@ export function createMCPAppBindingCodec(secret: string): MCPAppBindingCodec {
     throw new Error('JWT_SECRET is required to bind persisted MCP Apps');
   }
   const key = createHmac('sha256', secret).update(BINDING_KEY_DOMAIN).digest();
-  const digest = (subject: MCPAppBindingSubject): string => {
+  const digest = (subject: MCPAppBindingSubject, context?: MCPAppBindingContext): string => {
     const payload = JSON.stringify({
       userId: subject.userId,
       tenantId: subject.tenantId ?? null,
@@ -49,20 +93,40 @@ export function createMCPAppBindingCodec(secret: string): MCPAppBindingCodec {
       connectionOwner: subject.connectionTarget.connectionOwner,
       configGeneration: getMCPAppToolsPublicationGeneration(subject.connectionTarget.serverConfig),
       runtimeTarget: subject.runtimeTarget,
+      ...(context ? { context } : {}),
     });
     return createHmac('sha256', key).update(payload).digest('base64url');
   };
-  const create = (subject: MCPAppBindingSubject): string => `${BINDING_VERSION}.${digest(subject)}`;
+  const matches = (actual: string, expected: string): boolean => {
+    const actualBytes = Buffer.from(actual);
+    const expectedBytes = Buffer.from(expected);
+    return (
+      actualBytes.length === expectedBytes.length && timingSafeEqual(actualBytes, expectedBytes)
+    );
+  };
+  const create = (subject: MCPAppBindingSubject, context?: MCPAppBindingContext): string => {
+    const picked = pickContext(context);
+    if (Object.keys(picked).length === 0) {
+      return `${BINDING_VERSION}.${digest(subject)}`;
+    }
+    const encoded = Buffer.from(JSON.stringify(picked)).toString('base64url');
+    return `${CONTEXT_BINDING_VERSION}.${encoded}.${digest(subject, picked)}`;
+  };
+  const open = (binding: string, subject: MCPAppBindingSubject): MCPAppBindingContext | null => {
+    const parts = binding.split('.');
+    if (parts.length === 2 && parts[0] === BINDING_VERSION) {
+      return matches(binding, create(subject)) ? {} : null;
+    }
+    if (parts.length !== 3 || parts[0] !== CONTEXT_BINDING_VERSION) {
+      return null;
+    }
+    const context = readMCPAppBindingContext(binding);
+    return matches(binding, create(subject, context)) ? context : null;
+  };
 
   return {
     create,
-    verify(binding, subject) {
-      if (!binding.startsWith(`${BINDING_VERSION}.`)) {
-        return false;
-      }
-      const actual = Buffer.from(binding);
-      const expected = Buffer.from(create(subject));
-      return actual.length === expected.length && timingSafeEqual(actual, expected);
-    },
+    open,
+    verify: (binding, subject) => open(binding, subject) !== null,
   };
 }
