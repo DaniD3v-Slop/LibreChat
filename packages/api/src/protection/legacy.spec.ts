@@ -23,6 +23,7 @@ describe('isLegacyPiiFragment', () => {
     'chat.input',
     'chat.answer',
     'chat.quote.0',
+    'chat.app-context.0',
     'chat.decision.1.response',
     'chat.decision.1.reason',
     'external-message.0.content',

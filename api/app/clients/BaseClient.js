@@ -9,6 +9,7 @@ const {
   sanitizeFileForTransmit,
   extractFileContext,
   getReferencedQuotes,
+  normalizeAppContext,
   applyTurnDelivery,
   encodeAndFormatAudios,
   encodeAndFormatVideos,
@@ -616,6 +617,13 @@ class BaseClient {
       const referencedQuotes = getReferencedQuotes(this.options.req?.body?.quotes);
       if (referencedQuotes != null) {
         userMessage.quotes = referencedQuotes;
+      }
+      const appContext = normalizeAppContext(
+        this.options.req?.body?.appContext,
+        this.options.req?.config?.mcpAppSandbox?.maxActionPreviewChars,
+      );
+      if (appContext != null) {
+        userMessage.appContext = appContext;
       }
     }
 

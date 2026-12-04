@@ -14,6 +14,7 @@ const {
   resolveResumableRetention,
   buildMessageFiles,
   getReferencedQuotes,
+  normalizeAppContext,
   resolveTitleTiming,
   GenerationJobManager,
   getTrustedNewConversationId,
@@ -259,6 +260,7 @@ function getPreliminaryUserMessage(
     parentMessageId,
     text,
     quotes,
+    appContext,
     files,
     manualSkills,
     alwaysAppliedSkills,
@@ -266,6 +268,7 @@ function getPreliminaryUserMessage(
   },
   conversationId,
   subagentTriggerProjection,
+  maxAppContextChars,
 ) {
   if (typeof messageId !== 'string' || messageId.length === 0) {
     return null;
@@ -278,6 +281,7 @@ function getPreliminaryUserMessage(
    * turn keeps its `MessageQuotes`.
    */
   const referencedQuotes = getReferencedQuotes(quotes);
+  const referencedAppContext = normalizeAppContext(appContext, maxAppContextChars);
 
   return {
     messageId,
@@ -285,6 +289,7 @@ function getPreliminaryUserMessage(
     conversationId,
     text,
     ...(referencedQuotes != null && { quotes: referencedQuotes }),
+    ...(referencedAppContext != null && { appContext: referencedAppContext }),
     // Persist the turn's uploaded files on this AWAITED preliminary write so they land on
     // job.metadata.userMessage BEFORE the run can reach its first interrupt. onStart's
     // later writes are fire-and-forget, so a fast approval could otherwise read the job
@@ -445,7 +450,12 @@ async function saveErrorTurn(
                   alwaysAppliedSkills: req.body.alwaysAppliedSkills,
                 }),
             }
-          : getPreliminaryUserMessage(req.body, conversationId, req._agentEventTriggerProjection);
+          : getPreliminaryUserMessage(
+              req.body,
+              conversationId,
+              req._agentEventTriggerProjection,
+              req.config?.mcpAppSandbox?.maxActionPreviewChars,
+            );
       if (!userMessage) {
         return;
       }
@@ -1678,6 +1688,7 @@ const ResumableAgentController = async (req, res, next, initializeClient, addTit
             { ...req.body, messageId: preallocatedUserMessageId },
             conversationId,
             req._agentEventTriggerProjection,
+            req.config?.mcpAppSandbox?.maxActionPreviewChars,
           ),
         );
     const job = await GenerationJobManager.createJob(streamId, userId, conversationId, {
@@ -2423,6 +2434,7 @@ const ResumableAgentController = async (req, res, next, initializeClient, addTit
                 conversationId: userMsg.conversationId,
                 text: userMsg.text,
                 quotes: userMsg.quotes,
+                appContext: userMsg.appContext,
                 privacyRevision: userMsg.privacyRevision,
                 reasoningOverride: userMsg.reasoningOverride,
                 // Persist the turn's uploaded files here (authoritative job metadata) so a

@@ -1,4 +1,5 @@
 import type {
+  TAppContext,
   TFeedbackRating,
   TFeedbackTag,
   TReasoningOverride,
@@ -143,6 +144,8 @@ export interface IMessage extends Document {
   alwaysAppliedSkills?: string[];
   /** Verbatim excerpts the user quoted to reference on this turn. UI-only metadata for `MessageQuotes`. */
   quotes?: string[];
+  /** Text MCP Apps sent with `ui/update-model-context` before this turn. */
+  appContext?: TAppContext[];
   /** Request-scoped reasoning selection that produced this user turn. */
   reasoningOverride?: TReasoningOverride;
   expiredAt?: Date | null;

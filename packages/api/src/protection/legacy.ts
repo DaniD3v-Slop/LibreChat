@@ -3,6 +3,7 @@ import type { TextContentFragment } from './types';
 const LEGACY_STORED_MESSAGE_FIELDS = new Set([
   'text',
   'quote',
+  'app_context',
   'answer',
   'decision_response',
   'decision_reason',
@@ -31,6 +32,7 @@ export function isLegacyPiiFragment(fragment: TextContentFragment): boolean {
     fragment.id === 'chat.input' ||
     fragment.id === 'chat.answer' ||
     /^chat\.quote\.\d+$/.test(fragment.id) ||
+    /^chat\.app-context\.\d+$/.test(fragment.id) ||
     /^chat\.decision\.\d+\.(?:response|reason)$/.test(fragment.id) ||
     /^external-message\.\d+\.(?:content|part\.\d+)$/.test(fragment.id)
   );

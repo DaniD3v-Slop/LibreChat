@@ -13,6 +13,7 @@ const {
   sendFeedbackScore,
   traceIdForMessage,
   mergeQuotedTextForCount,
+  mergeAppContextForCount,
   requireFeedbackEnabled,
   CHILD_THREAD_READ_ONLY_ERROR,
   isSubagentThreadWriteBlocked,
@@ -650,7 +651,7 @@ router.put('/:conversationId/:messageId', messageMutationMiddleware, async (req,
     const message = (
       await db.getMessages(
         { messageId, user: req.user.id },
-        'conversationId content tokenCount quotes isCreatedByUser userSubmittedPaths',
+        'conversationId content tokenCount quotes appContext isCreatedByUser userSubmittedPaths',
       )
     )?.[0];
     if (!message || message.conversationId !== conversationId) {
@@ -673,9 +674,9 @@ router.put('/:conversationId/:messageId', messageMutationMiddleware, async (req,
        *  every send, but this edit only changes `text`. Count the merged
        *  text+quotes so the stored `tokenCount` stays authoritative (matching the
        *  send path); a plain text-only count under-reports by the quote block. */
-      const textToCount = mergeQuotedTextForCount(
-        text,
-        message.quotes,
+      const textToCount = mergeAppContextForCount(
+        mergeQuotedTextForCount(text, message.quotes, message.isCreatedByUser === true),
+        message.appContext,
         message.isCreatedByUser === true,
       );
       assertChatMutationAllowed(req.config?.filters, {

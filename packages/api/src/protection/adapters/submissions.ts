@@ -262,6 +262,7 @@ export interface StoredMessageContentInput extends FeedbackContentInput {
   readonly text?: string;
   readonly summary?: string;
   readonly quotes?: readonly (string | { readonly text?: string } | null | undefined)[];
+  readonly appContext?: readonly ({ readonly text?: string } | null | undefined)[];
   readonly content?: readonly (StoredMessagePartInput | null | undefined)[];
   readonly tool_calls?: readonly (StoredTopLevelToolCallInput | null | undefined)[];
   readonly files?: readonly (StoredFileReferenceInput | null | undefined)[];
@@ -1229,6 +1230,9 @@ const STORED_MESSAGE_TOOL_CALL_ARRAY_SCOPES: readonly ContentTraversalScope[] = 
 const STORED_MESSAGE_QUOTE_ARRAY_SCOPES: readonly ContentTraversalScope[] = [
   { source: 'message', fields: ['quote'] },
 ];
+const STORED_MESSAGE_APP_CONTEXT_ARRAY_SCOPES: readonly ContentTraversalScope[] = [
+  { source: 'message', fields: ['app_context'] },
+];
 
 function extractStoredMessageContentWithBudget(
   input: StoredMessageContentInput | null | undefined,
@@ -1527,6 +1531,10 @@ function extractStoredMessageContentWithBudget(
     input?.quotes,
     STORED_MESSAGE_QUOTE_ARRAY_SCOPES,
   );
+  const appContext = captureBoundedArray<{ readonly text?: string }>(
+    input?.appContext,
+    STORED_MESSAGE_APP_CONTEXT_ARRAY_SCOPES,
+  );
   const content = captureBoundedArray<StoredMessagePartInput>(
     input?.content,
     STORED_MESSAGE_CONTENT_ARRAY_SCOPES,
@@ -1560,6 +1568,25 @@ function extractStoredMessageContentWithBudget(
             path: `/quotes/${index}`,
             source: 'message',
             field: 'quote',
+          });
+        },
+      ),
+  );
+  withReservedTraversalWork(
+    hasArrayValues(content) +
+      hasArrayValues(toolCalls) +
+      hasArrayValues(files) +
+      hasArrayValues(attachments),
+    () =>
+      visitBoundedArray<{ readonly text?: string }>(
+        appContext,
+        STORED_MESSAGE_APP_CONTEXT_ARRAY_SCOPES,
+        (entry, index) => {
+          pushString(fragments, entry?.text, {
+            id: `stored-message.app-context.${index}`,
+            path: `/appContext/${index}/text`,
+            source: 'message',
+            field: 'app_context',
           });
         },
       ),

@@ -35,6 +35,7 @@ jest.mock('@librechat/data-schemas', () => ({
 jest.mock('@librechat/api', () => ({
   isEnabled: jest.fn().mockReturnValue(false),
   GenerationJobManager: mockGenerationJobManager,
+  normalizeAppContext: jest.requireActual('@librechat/api').normalizeAppContext,
   getReferencedQuotes: jest.fn((quotes) => {
     if (!Array.isArray(quotes)) {
       return null;

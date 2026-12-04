@@ -505,6 +505,43 @@ describe('extractChatContent', () => {
     ).toBe(true);
   });
 
+  it('extracts App context text at its submitted index and filters it', () => {
+    const body = {
+      appContext: [
+        null,
+        { serverName: 'maps', text: '' },
+        { serverName: 'maps', text: 'PRIVATE-PIN' },
+      ],
+    };
+    const fragments = extractChatContent(body);
+
+    expect(fragments).toEqual([
+      {
+        id: 'chat.app-context.2',
+        path: '/appContext/2/text',
+        text: 'PRIVATE-PIN',
+        source: 'message',
+        field: 'app_context',
+        format: 'plain',
+        treatment: 'replaceable',
+        provenance: 'user',
+      },
+    ]);
+    expect(
+      inspectContent(fragments, {
+        filters: {
+          messages: {
+            pii: {
+              fields: ['app_context'],
+              starterPatterns: [],
+              customPatterns: [{ id: 'private', label: 'private value', regex: 'PRIVATE-[A-Z]+' }],
+            },
+          },
+        },
+      }),
+    ).toMatchObject({ source: 'message', field: 'app_context', ruleId: 'private' });
+  });
+
   it('retains source indices when quote normalization drops unsupported entries', () => {
     const fragments = extractChatContent({
       quotes: [null, '  first quote  ', '', 42, 'second quote'],

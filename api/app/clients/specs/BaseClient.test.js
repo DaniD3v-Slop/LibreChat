@@ -3932,6 +3932,27 @@ describe('BaseClient', () => {
       expect(userSave[0].quotes).toEqual(['first excerpt', 'second excerpt']);
     });
 
+    test('persists normalized MCP App context on the user turn', async () => {
+      TestClient.options.req = {
+        body: {
+          appContext: [
+            { serverName: 'maps', text: 'old view' },
+            { serverName: 'maps', text: ' zoomed to Vienna ' },
+            { serverName: 'files', text: '' },
+          ],
+        },
+      };
+      TestClient.saveMessageToDatabase = jest.fn().mockResolvedValue({ message: {} });
+
+      await TestClient.sendMessage('Where am I looking?');
+
+      const userSave = TestClient.saveMessageToDatabase.mock.calls.find(
+        ([msg]) => msg.isCreatedByUser,
+      );
+      expect(userSave[0].text).toBe('Where am I looking?');
+      expect(userSave[0].appContext).toEqual([{ serverName: 'maps', text: 'zoomed to Vienna' }]);
+    });
+
     test('leaves the message untouched when no quotes are provided', async () => {
       TestClient.options.req = { body: {} };
       TestClient.saveMessageToDatabase = jest.fn().mockResolvedValue({ message: {} });
@@ -3943,6 +3964,7 @@ describe('BaseClient', () => {
       );
       expect(userSave[0].text).toBe('Just a question');
       expect(userSave[0].quotes).toBeUndefined();
+      expect(userSave[0].appContext).toBeUndefined();
       expect(userSave[0].reasoningOverride).toBeUndefined();
     });
 

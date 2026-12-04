@@ -108,6 +108,7 @@ jest.mock('@librechat/api', () => ({
   getChatProjectTurnFailure: jest.requireActual('@librechat/api').getChatProjectTurnFailure,
   GenerationJobManager: mockGenerationJobManager,
   getReferencedQuotes: jest.fn(() => null),
+  normalizeAppContext: jest.requireActual('@librechat/api').normalizeAppContext,
   cleanupMCPRequestContext: jest.fn(),
   createMCPRequestContext: jest.fn(() => ({
     connections: new Map(),

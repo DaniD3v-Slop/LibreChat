@@ -39,6 +39,7 @@ jest.mock('@librechat/api', () => ({
   sendFeedbackScore: jest.fn().mockResolvedValue(undefined),
   traceIdForMessage: jest.fn((messageId) => `trace-${messageId}`),
   mergeQuotedTextForCount: jest.fn((text) => text),
+  mergeAppContextForCount: jest.fn((text) => text),
   GenerationJobManager: {
     getJob: jest.fn(),
   },

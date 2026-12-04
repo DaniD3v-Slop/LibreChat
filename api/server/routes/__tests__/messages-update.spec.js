@@ -22,6 +22,7 @@ jest.mock('@librechat/api', () => ({
   sendFeedbackScore: jest.fn().mockResolvedValue(undefined),
   traceIdForMessage: jest.fn((messageId) => `trace-${messageId}`),
   mergeQuotedTextForCount: jest.fn((text) => text),
+  mergeAppContextForCount: jest.fn((text) => text),
   assertStoredMessageMutationAllowed: jest.fn(),
   assertChatMutationAllowed: jest.fn(),
   assertStoredMessageBranchAllowed: jest.fn(),
@@ -84,7 +85,7 @@ describe('PUT /:conversationId/:messageId', () => {
   let app;
   const { configMiddleware } = require('~/server/middleware');
   const { getMessages, stampForcedRetention, updateMessage } = require('~/models');
-  const { countTokens, applyForcedRetention } = require('@librechat/api');
+  const { countTokens, applyForcedRetention, mergeAppContextForCount } = require('@librechat/api');
 
   const userId = 'user-1';
   const conversationId = 'conversation-1';
@@ -138,6 +139,26 @@ describe('PUT /:conversationId/:messageId', () => {
       expect.objectContaining({ messageId, text: 'edited text', tokenCount: 10 }),
     );
     expectRestamp({ userId, interfaceConfig });
+  });
+
+  it('counts persisted App context when editing user text', async () => {
+    const appContext = [{ serverName: 'maps', text: 'zoom 4' }];
+    mergeAppContextForCount.mockImplementationOnce((text) => `context+${text}`);
+    getMessages.mockResolvedValue([
+      {
+        conversationId,
+        isCreatedByUser: true,
+        appContext,
+      },
+    ]);
+
+    const response = await request(app)
+      .put(`/api/messages/${conversationId}/${messageId}`)
+      .send({ text: 'edited text', model: 'gpt-5' });
+
+    expect(response.status).toBe(200);
+    expect(mergeAppContextForCount).toHaveBeenCalledWith('edited text', appContext, true);
+    expect(countTokens).toHaveBeenCalledWith('context+edited text', 'gpt-5');
   });
 
   it('applies forced retention when editing a text content part', async () => {

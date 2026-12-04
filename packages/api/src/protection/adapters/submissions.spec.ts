@@ -91,6 +91,16 @@ describe('submitted content adapters', () => {
     );
   });
 
+  it('inspects persisted App context as app_context fragments', () => {
+    const message = { role: 'user', text: 'hi', appContext: [{ serverName: 'maps', text: 'pin' }] };
+
+    expect(fieldValues(extractStoredMessageContent(message))).toEqual(
+      expect.arrayContaining([
+        { source: 'message', field: 'app_context', text: 'pin', path: '/appContext/0/text' },
+      ]),
+    );
+  });
+
   it('classifies persisted and imported summary content parts as message summaries', () => {
     const message = {
       content: [{ type: 'summary', text: 'persisted summary text' }],

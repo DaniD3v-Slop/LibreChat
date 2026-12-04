@@ -284,6 +284,15 @@ const messageSchema: Schema<IMessage> = new Schema(
      * count), so they are not duplicated into the stored `text`.
      */
     quotes: { type: [String], default: undefined },
+    /**
+     * Text MCP Apps sent with `ui/update-model-context` before this turn, one
+     * entry per MCP server. Merged into the model-facing user text on every
+     * request; `MessageAppContext` shows it under the user bubble.
+     */
+    appContext: {
+      type: [{ _id: false, serverName: String, text: String }],
+      default: undefined,
+    },
     /** Request-scoped reasoning selection used for this user turn. */
     reasoningOverride: {
       type: {

@@ -2,6 +2,7 @@ const axios = require('axios');
 const {
   isEnabled,
   getReferencedQuotes,
+  normalizeAppContext,
   mergeQuotedText,
   getBoundedAskUserAnswerValues,
   serializeAskUserAnswerVariants,
@@ -56,6 +57,13 @@ async function moderateText(req, res, next) {
     if (quotes != null) {
       inputs.push(...quotes);
       inputs.push(mergeQuotedText(safeText, quotes));
+    }
+    const appContext = normalizeAppContext(
+      req.body.appContext,
+      req.config?.mcpAppSandbox?.maxActionPreviewChars,
+    );
+    if (appContext != null) {
+      inputs.push(...appContext.map((entry) => entry.text));
     }
     // A tool-approval resume can carry user-authored text in `decisions[]`: the
     // `respond` substitute result, a `reject` reason, and `edit`ed tool arguments —

@@ -7933,6 +7933,45 @@ describe('AgentClient - titleConvo', () => {
       expect(memorySteer.media).toEqual([{ type: ContentTypes.TEXT, text: merged }]);
     });
 
+    it('prepends persisted App context to historical and current user turns', async () => {
+      const result = await client.buildMessages(
+        [
+          {
+            messageId: 'msg-1',
+            parentMessageId: null,
+            sender: 'User',
+            text: 'Where am I?',
+            isCreatedByUser: true,
+            appContext: [{ serverName: 'maps', text: 'viewing Vienna' }],
+          },
+          {
+            messageId: 'msg-2',
+            parentMessageId: 'msg-1',
+            sender: 'Assistant',
+            text: 'Vienna.',
+            isCreatedByUser: false,
+          },
+          {
+            messageId: 'msg-3',
+            parentMessageId: 'msg-2',
+            sender: 'User',
+            text: 'And now?',
+            isCreatedByUser: true,
+            appContext: [{ serverName: 'maps', text: 'viewing Graz' }],
+          },
+        ],
+        'msg-3',
+        {},
+      );
+
+      expect(result.prompt[0].content).toBe(
+        '<mcp_app_context server="maps">\nviewing Vienna\n</mcp_app_context>\n\nWhere am I?',
+      );
+      expect(result.prompt[2].content).toBe(
+        '<mcp_app_context server="maps">\nviewing Graz\n</mcp_app_context>\n\nAnd now?',
+      );
+    });
+
     it('persists canonical token counts while counting request file context for the prompt', async () => {
       const { countFormattedMessageTokens } = require('@librechat/api');
       const currentFile = makeTextFile('current-file', 'current.txt', 'Current turn file body');

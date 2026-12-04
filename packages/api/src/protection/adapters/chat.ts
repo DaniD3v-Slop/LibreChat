@@ -22,6 +22,7 @@ export interface ChatSubmissionBody extends ModelParameterContentInput {
   readonly input?: string;
   readonly text?: string;
   readonly quotes?: unknown;
+  readonly appContext?: unknown;
   readonly answer?: string;
   readonly promptPrefix?: string | null;
   readonly system?: string;
@@ -133,6 +134,31 @@ export function extractChatContent(
         'markdown',
         'inspect_only',
       ),
+    );
+  }
+
+  /** Every submitted entry, at its source index, so a redaction writes back where it was read. */
+  const appContextComplete = visitBoundedSubmittedArray<{ readonly text?: unknown } | null>(
+    body?.appContext,
+    submittedArrayBudget,
+    (entry, index) => {
+      if (typeof entry?.text !== 'string' || entry.text.length === 0) {
+        return;
+      }
+      fragments.push(
+        createFragment(
+          `chat.app-context.${index}`,
+          `/appContext/${index}/text`,
+          entry.text,
+          'message',
+          'app_context',
+        ),
+      );
+    },
+  );
+  if (!appContextComplete) {
+    traversalErrors.push(
+      new ContentTraversalLimitError([], [{ source: 'message', fields: ['app_context'] }]),
     );
   }
 

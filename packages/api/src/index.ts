@@ -41,6 +41,7 @@ export * from './mcp/tools';
 export * from './mcp/apps';
 export * from './mcp/apps/controller';
 export * from './mcp/apps/binding';
+export * from './mcp/apps/context';
 export * from './mcp/apps/limits';
 export * from './mcp/sandbox';
 export * from './mcp/catalog/store';

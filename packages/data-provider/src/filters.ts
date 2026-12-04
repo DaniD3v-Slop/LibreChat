@@ -52,6 +52,7 @@ export const MESSAGE_FILTER_FIELDS = [
   'text',
   'summary',
   'quote',
+  'app_context',
   'answer',
   'decision_response',
   'decision_reason',

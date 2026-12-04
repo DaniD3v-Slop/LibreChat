@@ -6,6 +6,7 @@ jest.mock('winston-daily-rotate-file', () => jest.fn());
 jest.mock('@librechat/api', () => ({
   isEnabled: () => true,
   getReferencedQuotes: () => undefined,
+  normalizeAppContext: () => null,
   mergeQuotedText: jest.fn(),
   getBoundedAskUserAnswerValues: jest.fn(() => []),
   serializeAskUserAnswerVariants: jest.fn(() => []),

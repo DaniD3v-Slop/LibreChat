@@ -129,6 +129,7 @@ jest.mock('@librechat/api', () => {
     unescapeLaTeX: jest.fn((x) => x),
     countTokens: jest.fn().mockResolvedValue(10),
     mergeQuotedTextForCount: jest.fn((text) => text),
+    mergeAppContextForCount: jest.fn((text) => text),
     sendFeedbackScore: jest.fn().mockResolvedValue(undefined),
     traceIdForMessage: jest.fn((messageId) => `trace-${messageId}`),
     CHILD_THREAD_READ_ONLY_ERROR: 'Child thread is view-only.',

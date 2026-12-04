@@ -369,6 +369,14 @@ export const eThinkingLevelSchema = z.nativeEnum(ThinkingLevel);
 export const eReasoningModeSchema = z.nativeEnum(ReasoningMode);
 export const eReasoningContextSchema = z.nativeEnum(ReasoningContext);
 
+/** Model context one MCP server's App set with `ui/update-model-context`. */
+export const appContextSchema = z.object({
+  serverName: z.string(),
+  text: z.string(),
+});
+
+export type TAppContext = z.infer<typeof appContextSchema>;
+
 export const reasoningOverrideSchema = z.discriminatedUnion('key', [
   z
     .object({
@@ -1043,6 +1051,12 @@ export const tMessageSchema = z.object({
    * request time and counted in the user message token count.
    */
   quotes: z.array(z.string()).optional(),
+  /**
+   * Text MCP Apps sent with `ui/update-model-context` before this turn, one
+   * entry per MCP server. Merged into the model-facing user text on every
+   * request and shown as a collapsed note under the user bubble.
+   */
+  appContext: z.array(appContextSchema).optional(),
   /** Request-scoped reasoning selection that produced this user turn. */
   reasoningOverride: reasoningOverrideSchema.optional(),
 });

@@ -147,6 +147,7 @@ const {
   countFormattedMessageTokens,
   prependFileContext,
   prependQuotes,
+  prependAppContext,
   applyAttachmentOnlyText,
   hydrateMissingIndexTokenCounts,
   injectSkillPrimes,
@@ -2660,6 +2661,7 @@ class AgentClient extends BaseClient {
       if (Array.isArray(message.quotes) && message.quotes.length > 0) {
         prependQuotes(memoryFormattedMessage, message.quotes);
       }
+      prependAppContext(memoryFormattedMessage, message.appContext);
       const turnFiles = this.message_file_map?.[message.messageId] ?? message.files;
       applyAttachmentOnlyText(memoryFormattedMessage, turnFiles);
       return memoryFormattedMessage;
@@ -2701,6 +2703,9 @@ class AgentClient extends BaseClient {
       if (Array.isArray(message.quotes) && message.quotes.length > 0) {
         prependQuotes(formattedMessage, message.quotes);
       }
+
+      /** App context rides with the turn it was sent on, current and historical alike. */
+      prependAppContext(formattedMessage, message.appContext);
 
       /**
        * An attachment-only turn whose files reach the model out-of-band (file

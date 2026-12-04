@@ -344,6 +344,7 @@ jest.mock('@librechat/api', () => ({
   assertChatProjectInstructions: jest.requireActual('@librechat/api').assertChatProjectInstructions,
   getChatProjectTurnFailure: jest.requireActual('@librechat/api').getChatProjectTurnFailure,
   GenerationJobManager: mockGenerationJobManager,
+  normalizeAppContext: jest.requireActual('@librechat/api').normalizeAppContext,
   getReferencedQuotes: jest.fn((quotes) => {
     if (!Array.isArray(quotes)) {
       return null;

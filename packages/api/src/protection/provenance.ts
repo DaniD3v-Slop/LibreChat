@@ -9,6 +9,7 @@ export const MAX_USER_SUBMITTED_PATH_LENGTH = 2048;
 const BLOCKED_POINTER_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
 const HITL_MESSAGE_FILTER_FIELD_SET = new Set<string>(HITL_MESSAGE_FILTER_FIELDS);
 const STORED_MESSAGE_SUBMITTED_ROOTS = new Set([
+  'appContext',
   'attachments',
   'content',
   'files',
