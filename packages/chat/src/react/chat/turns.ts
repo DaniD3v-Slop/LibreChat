@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useStore, useSetAtom } from 'jotai';
 import { useQueryClient } from '@tanstack/react-query';
 import { Constants, EModelEndpoint, isAssistantsEndpoint } from 'librechat-data-provider';
-import type { TMessage } from 'librechat-data-provider';
+import type { TAppContext, TMessage } from 'librechat-data-provider';
 import type { TAskFunction, TRegenerateFunction } from '../../core';
 import type { ChatTurnsParams, TurnServices } from './host';
 import {
@@ -18,6 +18,8 @@ import {
 import {
   getReasoningStateKey,
   pendingQuotesByConvoId,
+  pendingAppContextByConvoId,
+  toAppContext,
   pendingManualSkillsByConvoId,
   pendingReasoningOverrideFamily,
 } from '../composer';
@@ -95,6 +97,18 @@ export function useTurns(
     [store],
   );
 
+  const drainAppContext = useCallback(
+    (convoId: string): TAppContext[] => {
+      const staged = store.get(pendingAppContextByConvoId(convoId));
+      if (Object.keys(staged).length === 0) {
+        return [];
+      }
+      store.set(pendingAppContextByConvoId(convoId), {});
+      return toAppContext(staged);
+    },
+    [store],
+  );
+
   const drainPendingReasoning = useCallback(
     (stateKey: string): TMessage['reasoningOverride'] => {
       const reasoningAtom = pendingReasoningOverrideFamily(stateKey);
@@ -128,6 +142,7 @@ export function useTurns(
       targetResponseMessageId,
       overrideManualSkills,
       overrideQuotes,
+      overrideAppContext,
       overrideReasoning,
       addedConvo,
       overrideClientRequestId,
@@ -244,6 +259,11 @@ export function useTurns(
     if (!isAssistantsEndpoint(endpoint)) {
       quotes = overrideQuotes ?? (replaysTurn ? [] : drain(pendingQuotesByConvoId, convoKey));
     }
+    /** App context resolves like quotes, and Assistants endpoints skip it for the same reason. */
+    let appContext: TAppContext[] = [];
+    if (!isAssistantsEndpoint(endpoint)) {
+      appContext = overrideAppContext ?? (replaysTurn ? [] : drainAppContext(convoKey));
+    }
     let reasoningOverride = overrideReasoning ?? undefined;
     const reasoningStateKey = getReasoningStateKey(conversationId, index);
     const drainedReasoning = overrideReasoning === undefined && !replaysTurn;
@@ -305,6 +325,7 @@ export function useTurns(
       userKey: endpoint !== EModelEndpoint.agents ? services.getUserKey() : undefined,
       manualSkills,
       quotes,
+      appContext,
       reasoningOverride,
       code: codeDecision.code,
     });

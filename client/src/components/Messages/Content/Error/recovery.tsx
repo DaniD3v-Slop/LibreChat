@@ -163,6 +163,7 @@ function RecoveryActions({
         overrideFiles: [],
         overrideManualSkills: parent.manualSkills,
         overrideQuotes: parent.quotes,
+        overrideAppContext: parent.appContext,
         overrideReasoning: parent.reasoningOverride ?? null,
         addedConvo: getAddedConvo() || undefined,
       },

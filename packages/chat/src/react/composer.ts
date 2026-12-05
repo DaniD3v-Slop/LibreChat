@@ -1,7 +1,7 @@
 import { atom } from 'jotai';
 import { atomFamily } from 'jotai/utils';
 import { Constants } from 'librechat-data-provider';
-import type { TMessage } from 'librechat-data-provider';
+import type { TAppContext, TMessage } from 'librechat-data-provider';
 import type { PrimitiveAtom, createStore } from 'jotai';
 import type { Family } from './steer/family';
 
@@ -47,6 +47,21 @@ export const pendingQuotesByConvoId: Family<string[]> = atomFamily((_conversatio
   atom<string[]>([]),
 );
 
+/**
+ * Per-conversation model context staged by MCP Apps (`ui/update-model-context`), keyed by
+ * server name. A later update from the same server replaces its entry. The submit pipeline
+ * drains it onto the next user message's `appContext`.
+ */
+export const pendingAppContextByConvoId: Family<Record<string, string>> = atomFamily(
+  (_conversationId: string) => atom<Record<string, string>>({}),
+);
+
+/** Turns staged App context into the message shape, ordered by server name. */
+export const toAppContext = (staged: Record<string, string>): TAppContext[] =>
+  Object.keys(staged)
+    .sort()
+    .map((serverName) => ({ serverName, text: staged[serverName] }));
+
 /** Release every staged reasoning selection except the `keep` keys. A selection
  * survives navigation by design, so members of conversations no longer on
  * screen still hold one; clearing only the mounted panes would carry them
@@ -64,7 +79,7 @@ export const clearPendingReasoningOverrides = (
   }
 };
 
-/** Release every staged quote and manual skill pick except under the `keep`
+/** Release every staged quote, manual skill pick and App context except under the `keep`
  * keys. Like a reasoning selection, they survive navigation, so conversations
  * no longer on screen still hold some; clearing only the mounted panes would
  * carry them across a sign-out. */
@@ -80,5 +95,12 @@ export const clearPendingComposerContext = (
       jotaiStore.set(family(key), []);
       family.remove(key);
     }
+  }
+  for (const key of Array.from(pendingAppContextByConvoId.getParams())) {
+    if (keep.has(key)) {
+      continue;
+    }
+    jotaiStore.set(pendingAppContextByConvoId(key), {});
+    pendingAppContextByConvoId.remove(key);
   }
 };

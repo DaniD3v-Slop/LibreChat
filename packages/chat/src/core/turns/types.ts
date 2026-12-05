@@ -1,5 +1,6 @@
 import type {
   TMessage,
+  TAppContext,
   TConversation,
   TEditedContent,
   TReasoningOverride,
@@ -59,6 +60,8 @@ export type TOptions = {
    * context even though the references still show on the user bubble.
    */
   overrideQuotes?: string[];
+  /** Carry forward a user message's MCP App context when resubmitting or regenerating it. */
+  overrideAppContext?: TAppContext[];
   /** Request-scoped reasoning selection for this exact submission. */
   overrideReasoning?: TReasoningOverride | null;
   /** Added conversation for multi-convo feature - sent to server as part of submission payload */

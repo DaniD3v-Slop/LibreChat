@@ -61,6 +61,7 @@ export function useTurnHandlers({
           isEdited: true,
           overrideManualSkills: parentMessage.manualSkills,
           overrideQuotes: parentMessage.quotes,
+          overrideAppContext: parentMessage.appContext,
           overrideReasoning: parentMessage.reasoningOverride ?? null,
         },
       );

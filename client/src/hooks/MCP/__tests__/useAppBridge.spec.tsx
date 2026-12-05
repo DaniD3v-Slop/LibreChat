@@ -1,5 +1,7 @@
 import React from 'react';
 import { RecoilRoot } from 'recoil';
+import { getDefaultStore } from 'jotai';
+import { pendingAppContextByConvoId } from '@librechat/chat/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, renderHook, screen, act } from '@testing-library/react';
 import type { TStartupConfig, UIResource } from 'librechat-data-provider';
@@ -49,6 +51,7 @@ class FakeAppBridge {
   onlistresources?: RequestHandler;
   onlistresourcetemplates?: RequestHandler;
   onmessage?: RequestHandler;
+  onupdatemodelcontext?: RequestHandler;
 
   constructor(
     _transport: unknown,
@@ -132,10 +135,12 @@ jest.mock('~/hooks', () => ({
 }));
 
 const mockPreviewLimit = jest.fn((): number | undefined => undefined);
+const mockConversationId = jest.fn((): string | undefined => 'convo-1');
 
 jest.mock('~/Providers', () => ({
   useOptionalMessagesOperations: () => ({ ask: mockAsk }),
   useIsMessagesViewReadOnly: jest.fn(() => false),
+  useMessageContext: () => ({ conversationId: mockConversationId() }),
   useMCPAppsPolicy: () => ({
     enabled: true,
     legacyHtmlEnabled: true,
@@ -1349,6 +1354,66 @@ describe('useAppBridge', () => {
       await expect(
         bridge.onmessage?.({ content: [{ type: 'text', text: 'hello' }] }, requestExtra()),
       ).resolves.toEqual({ isError: true });
+    });
+  });
+
+  describe('model context updates', () => {
+    const staged = () => getDefaultStore().get(pendingAppContextByConvoId('convo-1'));
+
+    afterEach(() => {
+      getDefaultStore().set(pendingAppContextByConvoId('convo-1'), {});
+    });
+
+    it('stages the latest text per server and clears it on empty content', async () => {
+      mountBridge(makeResource(), client);
+      await flush();
+      const bridge = latest();
+
+      await bridge.onupdatemodelcontext?.(
+        { content: [{ type: 'text', text: 'first' }] },
+        requestExtra(),
+      );
+      await expect(
+        bridge.onupdatemodelcontext?.(
+          { content: [{ type: 'text', text: ' zoom 4 ' }, { type: 'image' }] },
+          requestExtra(),
+        ),
+      ).resolves.toEqual({});
+      expect(staged()).toEqual({ demo: 'zoom 4' });
+
+      await bridge.onupdatemodelcontext?.({ content: [] }, requestExtra());
+      expect(staged()).toEqual({});
+    });
+
+    it('rejects context over the preview limit or without a conversation', async () => {
+      mockPreviewLimit.mockReturnValue(4);
+      mountBridge(makeResource(), client);
+      await flush();
+
+      await expect(
+        latest().onupdatemodelcontext?.(
+          { content: [{ type: 'text', text: 'too long' }] },
+          requestExtra(),
+        ),
+      ).rejects.toThrow('exceeds 4 characters');
+      mockPreviewLimit.mockReturnValue(undefined);
+
+      mockConversationId.mockReturnValue(undefined);
+      mountBridge(makeResource(), client);
+      await flush();
+      await expect(
+        latest().onupdatemodelcontext?.({ content: [{ type: 'text', text: 'x' }] }, requestExtra()),
+      ).rejects.toThrow('no conversation');
+      mockConversationId.mockReturnValue('convo-1');
+      expect(staged()).toEqual({});
+    });
+
+    it('is not wired in read-only views', async () => {
+      mockReadOnly.mockReturnValue(true);
+      mountBridge(makeResource(), client);
+      await flush();
+      expect(latest().onupdatemodelcontext).toBeUndefined();
+      mockReadOnly.mockReturnValue(false);
     });
   });
 

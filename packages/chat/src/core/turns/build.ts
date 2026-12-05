@@ -14,6 +14,7 @@ import type {
   TUser,
   TMessage,
   TModelSpec,
+  TAppContext,
   TSubmission,
   TConversation,
   TEphemeralAgent,
@@ -56,6 +57,7 @@ export type BuildTurnInput = {
   userKey: string | undefined;
   manualSkills: string[];
   quotes: string[];
+  appContext?: TAppContext[];
   reasoningOverride: TMessage['reasoningOverride'];
   code: {
     approvalMode: TSubmission['codeApprovalMode'];
@@ -114,6 +116,7 @@ export function buildTurn({
   userKey,
   manualSkills,
   quotes,
+  appContext = [],
   reasoningOverride,
   code,
   conversationId: resolvedConversationId,
@@ -263,6 +266,8 @@ export function buildTurn({
      * also merges these into the model-facing user text at request time.
      */
     quotes: quotes.length > 0 ? quotes : undefined,
+    /** MCP App model context; persisted like quotes and merged into the prompt server-side. */
+    appContext: appContext.length > 0 ? appContext : undefined,
     reasoningOverride,
   };
 

@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef } from 'react';
+import { useStore } from 'jotai';
 import { readThemeColor } from '@librechat/client';
 import { useQueryClient } from '@tanstack/react-query';
+import { pendingAppContextByConvoId } from '@librechat/chat/react';
 import { JSONRPCMessageSchema } from '@modelcontextprotocol/sdk/types.js';
 import { QueryKeys, DEFAULT_MCP_APP_ACTION_PREVIEW_CHARS } from 'librechat-data-provider';
 import { AppBridge, buildAllowAttribute } from '@modelcontextprotocol/ext-apps/app-bridge';
@@ -29,6 +31,7 @@ import {
 import {
   useOptionalMessagesOperations,
   useIsMessagesViewReadOnly,
+  useMessageContext,
   useMCPAppsPolicy,
 } from '~/Providers';
 import { logger } from '~/utils';
@@ -171,6 +174,8 @@ export function useAppBridge({
   // or resource reads against the viewer's MCP servers with the viewer's auth.
   const readOnly = useIsMessagesViewReadOnly();
   const { cspLimits, maxActionPreviewChars } = useMCPAppsPolicy();
+  const { conversationId } = useMessageContext();
+  const store = useStore();
   const queryClient = useQueryClient();
   const viewId = useId();
   const effectGenerationRef = useRef(0);
@@ -183,6 +188,7 @@ export function useAppBridge({
   // callback or tool-call snapshot never tears down the live AppBridge. Synced at render time
   // (idempotent under Strict Mode) rather than via an effect that would only mirror props.
   const askRef = useRef(ask);
+  const conversationIdRef = useRef(conversationId);
   const requestActionRef = useRef(onRequestAction);
   const cancelActionRef = useRef(onCancelAction);
   const maxActionPreviewCharsRef = useRef(maxActionPreviewChars);
@@ -191,6 +197,7 @@ export function useAppBridge({
   const onTeardownRef = useRef(onTeardown);
   const onFailedRef = useRef(onFailed);
   askRef.current = ask;
+  conversationIdRef.current = conversationId;
   requestActionRef.current = onRequestAction;
   cancelActionRef.current = onCancelAction;
   maxActionPreviewCharsRef.current = maxActionPreviewChars;
@@ -462,7 +469,7 @@ export function useAppBridge({
           if (!allowed || actionSignal.aborted || cancelled) return { isError: true };
           // The selected agent and MCP servers belong to the conversation. Only the
           // next composer's staged files, manual skill picks, quotes and reasoning
-          // level are excluded.
+          // level are excluded; staged App context rides along like on any turn.
           const accepted = askRef.current(
             { text },
             {
@@ -482,6 +489,30 @@ export function useAppBridge({
           logger.error('[MCP App] Failed to deliver message', error);
           return { isError: true };
         }
+      };
+
+      // Staged per conversation and server; the next user turn carries it to the model.
+      bridge.onupdatemodelcontext = async ({ content }) => {
+        const convoId = conversationIdRef.current;
+        if (cancelled || viewAbort.signal.aborted || convoId == null || convoId === '') {
+          throw new Error('MCP App model context has no conversation');
+        }
+
+        const text = ((content ?? []) as MessageContentBlock[])
+          .filter((block) => block.type === 'text' && typeof block.text === 'string')
+          .map((block) => block.text)
+          .join('\n')
+          .trim();
+        const limit = maxActionPreviewCharsRef.current ?? DEFAULT_MCP_APP_ACTION_PREVIEW_CHARS;
+        if (text.length > limit) {
+          throw new Error(`MCP App model context exceeds ${limit} characters`);
+        }
+
+        store.set(pendingAppContextByConvoId(convoId), (staged) => {
+          const { [serverName]: _previous, ...rest } = staged;
+          return text.length > 0 ? { ...rest, [serverName]: text } : rest;
+        });
+        return {};
       };
     }
 

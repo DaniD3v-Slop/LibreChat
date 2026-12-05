@@ -64,7 +64,9 @@ export { ComposerRestoreProvider, useComposerRestoreHost } from './react/steer/r
 export type { RestoreToComposer, RewakeDrain, ComposerRestoreHost } from './react/steer/restore';
 export {
   getReasoningStateKey,
+  toAppContext,
   pendingQuotesByConvoId,
+  pendingAppContextByConvoId,
   pendingManualSkillsByConvoId,
   clearPendingComposerContext,
   pendingReasoningOverrideFamily,

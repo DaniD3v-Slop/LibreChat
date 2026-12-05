@@ -18,6 +18,7 @@ import type { ExtendedFile } from '../../../core';
 import {
   getReasoningStateKey,
   pendingQuotesByConvoId,
+  pendingAppContextByConvoId,
   pendingManualSkillsByConvoId,
   pendingReasoningOverrideFamily,
 } from '../../composer';
@@ -43,6 +44,7 @@ const user: TMessage = {
   isCreatedByUser: true,
   manualSkills: ['skill-a'],
   quotes: ['quote-a'],
+  appContext: [{ serverName: 'maps', text: 'zoom 3' }],
 };
 
 const response: TMessage = {
@@ -291,6 +293,19 @@ describe('useTurns', () => {
     expect(chat.store.get(pendingReasoningOverrideFamily(reasoningKey))).toBeUndefined();
   });
 
+  it('drains staged App context sorted by server into a fresh send', () => {
+    const chat = setup();
+    chat.store.set(pendingAppContextByConvoId(conversationId), { maps: 'zoom 4', files: 'a.txt' });
+
+    chat.turns.ask({ text: 'Next' });
+
+    expect(chat.submission()?.userMessage.appContext).toEqual([
+      { serverName: 'files', text: 'a.txt' },
+      { serverName: 'maps', text: 'zoom 4' },
+    ]);
+    expect(chat.store.get(pendingAppContextByConvoId(conversationId))).toEqual({});
+  });
+
   it('puts a drained reasoning choice back when the capabilities are not known yet', () => {
     // An OpenRouter-style custom endpoint whose per-model efforts were never fetched.
     const chat = setup({
@@ -328,11 +343,16 @@ describe('useTurns', () => {
       },
     });
     chat.store.set(pendingQuotesByConvoId(conversationId), ['quote-b']);
+    chat.store.set(pendingAppContextByConvoId(conversationId), { maps: 'zoom 4' });
 
     chat.turns.ask({ text: 'Next' });
 
     expect(chat.submission()?.userMessage.quotes).toBeUndefined();
+    expect(chat.submission()?.userMessage.appContext).toBeUndefined();
     expect(chat.store.get(pendingQuotesByConvoId(conversationId))).toEqual(['quote-b']);
+    expect(chat.store.get(pendingAppContextByConvoId(conversationId))).toEqual({
+      maps: 'zoom 4',
+    });
     expect(chat.store.get(isSubmittingFamily(0))).toBe(false);
   });
 
@@ -376,6 +396,7 @@ describe('useTurns', () => {
   it('regenerates a response with the replayed user message and focuses it', () => {
     const chat = setup();
     chat.store.set(pendingManualSkillsByConvoId(conversationId), ['queued']);
+    chat.store.set(pendingAppContextByConvoId(conversationId), { maps: 'zoom 4' });
     /** An older sibling is on screen: the regeneration must bring the new one into view. */
     chat.store.set(siblingIdxFamily(siblingKey('user-1')), 1);
 
@@ -388,10 +409,12 @@ describe('useTurns', () => {
         overrideParentMessageId: 'user-1',
         manualSkills: ['skill-a'],
         quotes: ['quote-a'],
+        appContext: [{ serverName: 'maps', text: 'zoom 3' }],
       },
     });
     expect(chat.written[0].map((message) => message.messageId)).toEqual(['user-1', 'response-1_']);
     expect(chat.store.get(siblingIdxFamily(siblingKey('user-1')))).toBe(0);
     expect(chat.store.get(pendingManualSkillsByConvoId(conversationId))).toEqual(['queued']);
+    expect(chat.store.get(pendingAppContextByConvoId(conversationId))).toEqual({ maps: 'zoom 4' });
   });
 });

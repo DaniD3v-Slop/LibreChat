@@ -31,6 +31,7 @@ export const createRegenerate =
           /** Carry the original user message's quoted excerpts forward so the
            *  regenerated response is sent the same referenced context. */
           overrideQuotes: parentMessage.quotes,
+          overrideAppContext: parentMessage.appContext,
           /** Replay the exact request-scoped reasoning selection used by this turn. */
           overrideReasoning: parentMessage.reasoningOverride ?? null,
         },
