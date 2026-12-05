@@ -2469,6 +2469,8 @@
   "com_ui_mcp_app_frame_title": "MCP App: {{0}}",
   "com_ui_mcp_app_open": "Open app",
   "com_ui_mcp_app_close": "Close app",
+  "com_ui_mcp_app_context": "App context",
+  "com_ui_mcp_app_context_from": "From {{0}}",
   "com_ui_mcp_app_open_named": "Open app: {{0}} ({{1}})",
   "com_ui_mcp_app_close_named": "Close app: {{0}} ({{1}})",
   "com_ui_mcp_app_stop": "Close app and stop requests",

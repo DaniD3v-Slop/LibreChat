@@ -1,4 +1,5 @@
 import type { TMessage } from 'librechat-data-provider';
+import MessageAppContext from './MessageAppContext';
 import MessageQuotes from './MessageQuotes';
 import SkillPills from './SkillPills';
 
@@ -17,6 +18,7 @@ const Container = ({
     {message?.isCreatedByUser === true && (
       <>
         <MessageQuotes quotes={message.quotes} />
+        <MessageAppContext appContext={message.appContext} />
         <SkillPills skills={message.alwaysAppliedSkills} source="always-apply" />
         <SkillPills skills={message.manualSkills} source="manual" />
       </>

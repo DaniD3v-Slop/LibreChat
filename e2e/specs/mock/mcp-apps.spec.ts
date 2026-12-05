@@ -999,6 +999,58 @@ test.describe('MCP Apps full integration', () => {
     ).toHaveLength(2);
   });
 
+  test('sends staged App model context with the next turn and keeps it after reload', async ({
+    page,
+  }) => {
+    test.skip(!['standalone', 'true'].includes(PHASE));
+    test.setTimeout(180_000);
+    const label = randomLabel();
+    const contextText = 'E2E_MCP_APP_CONTEXT:selected-row-7';
+
+    await resetEvents(page);
+    await page.goto(NEW_CHAT_PATH, { timeout: 15_000 });
+    await selectMockEndpoint(page, MOCK_ENDPOINTS[0]);
+    await selectMcpAppServer(page);
+    const generation = await sendMessage(page, `E2E_MCP_APP:${label}`);
+    expect(generation.ok()).toBeTruthy();
+    await expect(messagesView(page).getByText(`E2E MCP App complete: ${label}`)).toBeVisible({
+      timeout: 60_000,
+    });
+    await page.getByRole('button', { name: 'Open app' }).click();
+    const app = await expectConnectedApp(page, label);
+    await expect(app.getByTestId('capabilities')).toContainText('updateModelContext');
+
+    await app.getByTestId('update-context').click();
+    await expect(app.getByTestId('operation')).toHaveText('context-updated');
+    // Staging is silent: no approval prompt and no request until the user sends.
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+
+    const submitted = page.waitForRequest(
+      (request) =>
+        request.method() === 'POST' &&
+        /^\/api\/(agents|ask)\//.test(new URL(request.url()).pathname) &&
+        request.postDataJSON()?.text === `follow-up ${label}`,
+    );
+    const followUp = await sendMessageAndWaitForCompletion(page, `follow-up ${label}`, {
+      timeout: 90_000,
+    });
+    expect(followUp.ok()).toBeTruthy();
+    expect((await submitted).postDataJSON().appContext).toEqual([
+      { serverName: 'e2e-app', text: contextText },
+    ]);
+
+    const note = messagesView(page).getByTestId('message-app-context');
+    await expect(note).toHaveCount(1);
+    await expect(note.getByRole('button')).toHaveText(/App context: e2e-app/);
+
+    await page.reload();
+    const restored = messagesView(page).getByTestId('message-app-context');
+    await expect(restored).toHaveCount(1, { timeout: 30_000 });
+    await expect(restored).not.toContainText(contextText);
+    await restored.getByRole('button').click();
+    await expect(restored).toContainText(contextText);
+  });
+
   test('disables all persisted executable UI when Apps are explicitly false', async ({ page }) => {
     test.skip(PHASE !== 'false');
     test.setTimeout(90_000);

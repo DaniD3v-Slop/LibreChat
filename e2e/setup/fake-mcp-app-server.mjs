@@ -77,6 +77,7 @@ const appHtml = `<!doctype html>
       <button data-testid="read-resource" type="button">Read resource</button>
       <button data-testid="list-resources" type="button">List resources</button>
       <button data-testid="send-message" type="button">Send message</button>
+      <button data-testid="update-context" type="button">Update model context</button>
       <button data-testid="open-link" type="button">Open permitted link</button>
       <button data-testid="detach-view" type="button">Send pagehide signal</button>
       <button data-testid="navigate-view" type="button">Navigate away from App</button>
@@ -130,6 +131,7 @@ const appHtml = `<!doctype html>
       byTestId('read-resource').disabled = !capabilities.serverResources;
       byTestId('list-resources').disabled = !capabilities.serverResources;
       byTestId('send-message').disabled = !capabilities.message;
+      byTestId('update-context').disabled = !capabilities.updateModelContext;
       byTestId('open-link').disabled = !capabilities.openLinks;
 
       byTestId('call-tool').addEventListener('click', () => run(async () => {
@@ -159,6 +161,12 @@ const appHtml = `<!doctype html>
           content: [{ type: 'text', text: 'E2E_MCP_APP_MESSAGE:from-view' }],
         });
         return 'message-sent';
+      }));
+      byTestId('update-context').addEventListener('click', () => run(async () => {
+        await app.updateModelContext({
+          content: [{ type: 'text', text: 'E2E_MCP_APP_CONTEXT:selected-row-7' }],
+        });
+        return 'context-updated';
       }));
       byTestId('detach-view').addEventListener('click', () =>
         dispatchEvent(new PageTransitionEvent('pagehide')),

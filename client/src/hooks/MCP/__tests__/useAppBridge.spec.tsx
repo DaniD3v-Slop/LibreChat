@@ -1408,10 +1408,15 @@ describe('useAppBridge', () => {
       expect(staged()).toEqual({});
     });
 
-    it('is not wired in read-only views', async () => {
+    it('advertises text context in interactive views only', async () => {
+      mountBridge(makeResource(), client);
+      await flush();
+      expect(latest().capabilities.updateModelContext).toEqual({ text: {} });
+
       mockReadOnly.mockReturnValue(true);
       mountBridge(makeResource(), client);
       await flush();
+      expect(latest().capabilities.updateModelContext).toBeUndefined();
       expect(latest().onupdatemodelcontext).toBeUndefined();
       mockReadOnly.mockReturnValue(false);
     });

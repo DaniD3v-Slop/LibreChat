@@ -303,6 +303,7 @@ export function useAppBridge({
               serverTools: {},
               serverResources: {},
               message: { text: {} },
+              updateModelContext: { text: {} },
             }
           : {}),
       },
